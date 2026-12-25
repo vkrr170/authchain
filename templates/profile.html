@@ -44,10 +44,17 @@
         <div style="margin-bottom:12px;">
           <div style="font-size:.7rem;color:var(--text-dim);text-transform:uppercase;letter-spacing:.5px;margin-bottom:5px;">Linked MetaMask Wallet</div>
           {% if user.wallet %}
-          <div style="font-weight:700;font-size:1.1rem;color:var(--primary);font-family:monospace;">
-            {{ user.wallet[:6] }}...{{ user.wallet[-4:] }}
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
+            <div>
+              <div style="font-weight:700;font-size:1.1rem;color:var(--primary);font-family:monospace;">
+                {{ user.wallet[:6] }}...{{ user.wallet[-4:] }}
+              </div>
+              <div style="font-size:.75rem;color:var(--text-dim);margin-top:4px;">Full: {{ user.wallet }}</div>
+            </div>
+            <button type="button" onclick="unlinkProfileWallet()" style="background:rgba(255,61,113,0.12);border:1px solid rgba(255,61,113,0.4);color:#ff3d71;padding:8px 14px;font-size:.82rem;font-weight:600;border-radius:8px;cursor:pointer;white-space:nowrap;">
+              <i class="bi bi-x-circle me-1"></i> Clear Wallet
+            </button>
           </div>
-          <div style="font-size:.75rem;color:var(--text-dim);margin-top:4px;">Full: {{ user.wallet }}</div>
           {% else %}
           <div style="font-weight:700;font-size:.9rem;color:#ff3d71;">No Wallet Linked</div>
           <div style="font-size:.75rem;color:var(--text-dim);margin-top:4px;">You must link a wallet to mint or transfer products.</div>
@@ -272,6 +279,29 @@ async function linkProfileWallet() {
   } catch(err) {
     console.error(err);
     alert('Error linking wallet.');
+  }
+}
+
+async function unlinkProfileWallet() {
+  if (!confirm('Clear your linked MetaMask wallet? You will need to link a wallet again before minting or transferring products.')) {
+    return;
+  }
+
+  try {
+    const res = await fetch('/api/wallet/unlink', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' }
+    }).then(r => r.json());
+
+    if (res.ok) {
+      alert('Linked wallet cleared.');
+      location.reload();
+    } else {
+      alert('Failed to clear wallet: ' + (res.error || 'Unknown error'));
+    }
+  } catch (err) {
+    console.error(err);
+    alert('Error clearing wallet.');
   }
 }
 </script>

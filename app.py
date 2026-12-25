@@ -803,6 +803,13 @@ def link_wallet():
     session["wallet"] = wallet
     return jsonify({"ok": True, "wallet": wallet})
 
+@app.route("/api/wallet/unlink", methods=["POST"])
+@login_required
+def unlink_wallet():
+    users_col.update_one({"username": session["username"]}, {"$set": {"wallet": ""}})
+    session["wallet"] = ""
+    return jsonify({"ok": True})
+
 @app.route("/wallet/disconnect", methods=["POST"])
 @login_required
 def disconnect_wallet():
