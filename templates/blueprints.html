@@ -7,7 +7,7 @@
   <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;flex-wrap:wrap;gap:10px;">
     <div style="font-size:.72rem;letter-spacing:2px;color:var(--text-dim);text-transform:uppercase;">
       Saved Blueprints
-      <span style="color:var(--primary);margin-left:8px;">{{ blueprints|length }}</span>
+      <span id="blueprintCount" style="color:var(--primary);margin-left:8px;">{{ blueprints|length }}</span>
     </div>
     <div style="display:flex;gap:10px;align-items:center;">
       <form method="GET" action="{{ url_for('blueprints') }}" style="display:flex; gap:8px; margin: 0;">
@@ -32,10 +32,26 @@
   {% include 'category_filter.html' with context %}
 
   {% if blueprints %}
+  <div id="bulkDeleteBar" style="display:none;justify-content:space-between;align-items:center;padding:10px 14px;margin-bottom:12px;border-radius:8px;background:rgba(255,61,113,0.08);border:1px solid rgba(255,61,113,0.3);flex-wrap:wrap;gap:10px;">
+    <span style="font-size:.84rem;color:var(--text);">
+      <strong id="selectedBpCount">0</strong> blueprint(s) selected
+    </span>
+    <div style="display:flex;gap:8px;align-items:center;">
+      <button type="button" class="btn btn-sm" onclick="clearBlueprintSelection()" style="background:var(--surface2);color:var(--text-dim);border:1px solid var(--border);border-radius:6px;padding:4px 12px;font-size:.8rem;">
+        Clear
+      </button>
+      <button type="button" id="bulkDeleteBtn" class="btn-danger-ac" onclick="bulkDeleteBlueprints()" style="padding:5px 14px;font-size:.8rem;border:none;border-radius:6px;">
+        <i class="bi bi-trash me-1"></i> Delete Selected
+      </button>
+    </div>
+  </div>
   <div style="overflow-x:auto;">
-    <table class="ac-table" style="min-width:700px;">
+    <table class="ac-table" style="min-width:740px;">
       <thead>
         <tr>
+          <th style="width:40px;text-align:center;">
+            <input type="checkbox" id="selectAllBlueprints" class="form-check-input" title="Select all shown blueprints" style="cursor:pointer;" onchange="toggleAllBlueprints(this)" />
+          </th>
           <th>Image</th>
           <th>Product Name</th>
           <th>Brand</th>
@@ -47,6 +63,9 @@
       <tbody>
         {% for bp in blueprints %}
         <tr id="row-{{ bp._id }}">
+          <td style="text-align:center;">
+            <input type="checkbox" class="form-check-input bp-checkbox" value="{{ bp._id }}" style="cursor:pointer;" onchange="updateBulkDeleteBar()" />
+          </td>
           <td>
             {% if bp.image %}
             <img src="{{ bp.image | img_url }}"
@@ -472,6 +491,77 @@ async function manufactureBlueprint(bpId) {
   }
 }
 
+function getSelectedBlueprintIds() {
+  return Array.from(document.querySelectorAll('.bp-checkbox:checked')).map(cb => cb.value);
+}
+
+function updateBulkDeleteBar() {
+  const allBoxes = document.querySelectorAll('.bp-checkbox');
+  const checkedBoxes = document.querySelectorAll('.bp-checkbox:checked');
+  const selectAll = document.getElementById('selectAllBlueprints');
+  const bar = document.getElementById('bulkDeleteBar');
+  const countEl = document.getElementById('selectedBpCount');
+
+  if (countEl) countEl.textContent = checkedBoxes.length;
+  if (bar) bar.style.display = checkedBoxes.length > 0 ? 'flex' : 'none';
+
+  if (selectAll) {
+    selectAll.checked = allBoxes.length > 0 && checkedBoxes.length === allBoxes.length;
+    selectAll.indeterminate = checkedBoxes.length > 0 && checkedBoxes.length < allBoxes.length;
+  }
+}
+
+function toggleAllBlueprints(masterCheckbox) {
+  document.querySelectorAll('.bp-checkbox').forEach(cb => {
+    cb.checked = masterCheckbox.checked;
+  });
+  updateBulkDeleteBar();
+}
+
+function clearBlueprintSelection() {
+  const selectAll = document.getElementById('selectAllBlueprints');
+  if (selectAll) {
+    selectAll.checked = false;
+    selectAll.indeterminate = false;
+  }
+  document.querySelectorAll('.bp-checkbox').forEach(cb => {
+    cb.checked = false;
+  });
+  updateBulkDeleteBar();
+}
+
+async function bulkDeleteBlueprints() {
+  const ids = getSelectedBlueprintIds();
+  if (ids.length === 0) return;
+
+  if (!confirm(`Are you sure you want to delete ${ids.length} selected blueprint(s)? This cannot be undone.`)) return;
+
+  const btn = document.getElementById('bulkDeleteBtn');
+  if (btn) {
+    btn.disabled = true;
+    btn.innerHTML = '<i class="bi bi-hourglass-split me-1"></i> Deleting...';
+  }
+
+  try {
+    const res = await fetch('/api/product/bulk_delete_blueprints', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ids })
+    }).then(r => r.json());
+
+    if (!res.ok) throw new Error(res.error || 'Failed to delete selected blueprints');
+
+    window.location.reload();
+  } catch (e) {
+    console.error(e);
+    alert('Error: ' + e.message);
+    if (btn) {
+      btn.disabled = false;
+      btn.innerHTML = '<i class="bi bi-trash me-1"></i> Delete Selected';
+    }
+  }
+}
+
 async function deleteBlueprint(bpId) {
   if (!confirm("Are you sure you want to delete this blueprint?")) return;
   
@@ -481,7 +571,14 @@ async function deleteBlueprint(bpId) {
     }).then(r => r.json());
     
     if (res.ok) {
-      document.getElementById(`row-${bpId}`).remove();
+      const row = document.getElementById(`row-${bpId}`);
+      if (row) row.remove();
+      const countEl = document.getElementById('blueprintCount');
+      if (countEl) {
+        const remaining = document.querySelectorAll('.bp-checkbox').length;
+        countEl.textContent = remaining;
+      }
+      updateBulkDeleteBar();
     } else {
       alert("Error deleting blueprint");
     }

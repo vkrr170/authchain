@@ -2320,6 +2320,23 @@ def delete_blueprint(bp_id):
     blueprints_col.delete_one({"_id": bp_id, "manufacturer": session["username"]})
     return jsonify({"ok": True})
 
+@app.route("/api/product/bulk_delete_blueprints", methods=["POST"])
+@login_required
+@role_required("Manufacturer")
+def bulk_delete_blueprints():
+    data = request.get_json() or {}
+    raw_ids = data.get("ids")
+    if not isinstance(raw_ids, list):
+        return jsonify({"ok": False, "error": "Invalid blueprint ID list."}), 400
+    bp_ids = [str(i).strip() for i in raw_ids if str(i).strip()]
+    if not bp_ids:
+        return jsonify({"ok": False, "error": "No blueprints selected."}), 400
+    result = blueprints_col.delete_many({
+        "_id": {"$in": bp_ids},
+        "manufacturer": session["username"]
+    })
+    return jsonify({"ok": True, "deleted": result.deleted_count})
+
 @app.route("/api/product/blueprint_create", methods=["POST"])
 @login_required
 @role_required("Manufacturer")
