@@ -4,6 +4,7 @@ import bcrypt
 import uuid
 import hashlib
 import qrcode
+import io
 import os
 import time
 import json
@@ -17,6 +18,44 @@ from dotenv import load_dotenv
 from authlib.integrations.flask_client import OAuth
 
 load_dotenv()
+
+try:
+    import cloudinary
+    import cloudinary.uploader
+    _cloudinary_configured = bool(
+        os.environ.get("CLOUDINARY_URL")
+        or (
+            os.environ.get("CLOUDINARY_CLOUD_NAME")
+            and os.environ.get("CLOUDINARY_API_KEY")
+            and os.environ.get("CLOUDINARY_API_SECRET")
+        )
+    )
+    if _cloudinary_configured and not os.environ.get("CLOUDINARY_URL"):
+        cloudinary.config(
+            cloud_name=os.environ["CLOUDINARY_CLOUD_NAME"],
+            api_key=os.environ["CLOUDINARY_API_KEY"],
+            api_secret=os.environ["CLOUDINARY_API_SECRET"],
+            secure=True,
+        )
+except ImportError:
+    cloudinary = None
+    _cloudinary_configured = False
+
+def upload_product_image(file_storage):
+    """Upload a product image to Cloudinary when configured, else save to IMG_DIR."""
+    filename = secure_filename(file_storage.filename)
+    if _cloudinary_configured and cloudinary is not None:
+        public_id = os.path.splitext(filename)[0]
+        result = cloudinary.uploader.upload(
+            file_storage,
+            folder="authchain/products",
+            public_id=public_id,
+            overwrite=True,
+            resource_type="image",
+        )
+        return result["secure_url"]
+    file_storage.save(os.path.join(IMG_DIR, filename))
+    return filename
 
 try:
     from web3 import Web3
@@ -63,21 +102,19 @@ google = oauth.register(
 # Ensure static subdirs exist
 from flask import send_from_directory
 if os.environ.get("VERCEL"):
-    QR_DIR = "/tmp/qrcodes"
     IMG_DIR = "/tmp/product_images"
 else:
-    QR_DIR = os.path.join(app.root_path, "static", "qrcodes")
     IMG_DIR = os.path.join(app.root_path, "static", "product_images")
 
 @app.route('/static/qrcodes/<path:filename>')
 def serve_qrcodes(filename):
-    return send_from_directory(QR_DIR, filename)
+    suid = filename[:-4] if filename.endswith(".png") else filename
+    return serve_qr(suid)
 
 @app.route('/static/product_images/<path:filename>')
 def serve_product_images(filename):
     return send_from_directory(IMG_DIR, filename)
 
-os.makedirs(QR_DIR, exist_ok=True)
 os.makedirs(IMG_DIR, exist_ok=True)
 
 @app.template_filter('ts')
@@ -86,6 +123,14 @@ def timestamp_filter(ts):
         return datetime.fromtimestamp(int(ts)).strftime("%Y-%m-%d %H:%M")
     except:
         return str(ts)
+
+@app.template_filter('img_url')
+def img_url_filter(value):
+    if not value:
+        return ""
+    if str(value).startswith(("http://", "https://")):
+        return value
+    return url_for('static', filename='product_images/' + str(value))
 
 MONGO_URI = os.environ.get("MONGO_URI", "mongodb://localhost:27017/")
 client = MongoClient(MONGO_URI)
@@ -375,7 +420,7 @@ def validate_unit_chain(suid):
         previous_hash = block["block_hash"]
     return True
 
-def generate_qr(puid, suid, block_id=None):
+def build_qr_buffer(puid, suid, block_id=None):
     if not block_id:
         block = blocks_col.find_one({
             "puid": puid,
@@ -385,7 +430,10 @@ def generate_qr(puid, suid, block_id=None):
         block_id = block["block_id"] if block else ""
     data = f"BC:{puid}:{suid}:{block_id}"
     img  = qrcode.make(data)
-    img.save(os.path.join(QR_DIR, f"{suid}.png"))
+    buf  = io.BytesIO()
+    img.save(buf, format="PNG")
+    buf.seek(0)
+    return buf
 
 def verify_qr_data(qr_data):
     try:
@@ -459,25 +507,22 @@ def index():
 # â”€â”€ QR serving â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 @app.route("/qr/<suid>")
 def serve_qr(suid):
-    qr_dir  = QR_DIR
-    os.makedirs(qr_dir, exist_ok=True)
-    qr_path = os.path.join(qr_dir, f"{suid}.png")
+    product = products_col.find_one(
+        {"$or": [{"suid": suid}, {"uid": suid}]},
+        {"puid": 1, "suid": 1, "uid": 1}
+    )
+    if not product:
+        return ("QR not found", 404)
 
-    if not os.path.exists(qr_path):
-        product = products_col.find_one(
-            {"$or": [{"suid": suid}, {"uid": suid}]},
-            {"puid": 1, "suid": 1, "uid": 1}
-        )
-        if product:
-            puid_val = product.get("puid", "")
-            suid_val = product.get("suid") or product.get("uid") or suid
-            if puid_val and suid_val:
-                generate_qr(puid_val, suid_val)
+    puid_val = product.get("puid", "")
+    suid_val = product.get("suid") or product.get("uid") or suid
+    if not (puid_val and suid_val):
+        return ("QR not found", 404)
 
-    if os.path.exists(qr_path):
-        return send_file(qr_path, mimetype="image/png")
-
-    return ("QR not found", 404)
+    buf = build_qr_buffer(puid_val, suid_val)
+    response = send_file(buf, mimetype="image/png")
+    response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+    return response
 
 @app.route("/check_field", methods=["POST"])
 def check_field():
@@ -879,9 +924,8 @@ def api_product_upload_image():
     file = request.files["image"]
     if not file or not file.filename or not allowed_file(file.filename):
         return jsonify({"ok": True, "filename": ""})
-    filename = secure_filename(file.filename)
-    file.save(os.path.join(IMG_DIR, filename))
-    return jsonify({"ok": True, "filename": filename})
+    image_ref = upload_product_image(file)
+    return jsonify({"ok": True, "filename": image_ref})
 
 # â”€â”€ Prepare signed block data for MetaMask minting â”€â”€â”€â”€â”€â”€â”€â”€
 @app.route("/api/product/prepare", methods=["POST"])
@@ -1245,9 +1289,7 @@ def api_product_edit_blueprint(bp_id):
 
     file = request.files.get("image")
     if file and file.filename and allowed_file(file.filename):
-        image_filename = secure_filename(file.filename)
-        file.save(os.path.join(IMG_DIR, image_filename))
-        update_fields["image"] = image_filename
+        update_fields["image"] = upload_product_image(file)
 
     # Update blueprint
     blueprints_col.update_one({"_id": bp_id}, {"$set": update_fields})
@@ -2319,8 +2361,7 @@ def api_product_blueprint_create():
     image_filename = ""
     file = request.files.get("image")
     if file and file.filename and allowed_file(file.filename):
-        image_filename = secure_filename(file.filename)
-        file.save(os.path.join(IMG_DIR, image_filename))
+        image_filename = upload_product_image(file)
     else:
         return jsonify({"ok": False, "error": "Valid product image is required"}), 400
 
@@ -2461,7 +2502,6 @@ def checkout(suid):
     return render_template("checkout.html", product=enrich_product(product))
 
 if __name__ == "__main__":
-    os.makedirs(QR_DIR, exist_ok=True)
     os.makedirs(IMG_DIR, exist_ok=True)
     port = int(os.environ.get("PORT", 5000))
     app.run(host="0.0.0.0", port=port, debug=False, threaded=True)

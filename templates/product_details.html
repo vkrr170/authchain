@@ -31,7 +31,7 @@
   <div class="col-lg-5">
     <div class="ac-card mb-4">
       {% if product.image and product.image != 'default.png' %}
-      <img src="{{ url_for('static', filename='product_images/' + product.image) }}"
+      <img src="{{ product.image | img_url }}"
            style="width:100%;height:260px;object-fit:contain;background:var(--surface2);border-radius:10px;margin-bottom:20px;" alt="Product"
            />
       <div style="width:100%;height:200px;background:var(--surface2);border-radius:10px;display:none;align-items:center;justify-content:center;font-size:4rem;margin-bottom:20px;">📦</div>
