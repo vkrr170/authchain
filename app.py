@@ -21,6 +21,7 @@ load_dotenv()
 
 try:
     import cloudinary
+    import cloudinary.api
     import cloudinary.uploader
     _cloudinary_configured = bool(
         os.environ.get("CLOUDINARY_URL")
@@ -249,12 +250,64 @@ MANUAL_OVERRIDES = {
 }
 
 def _norm(s):
-    return s.lower().replace("\u2019", "").replace("'", "").replace("-", " ").strip()
+    return s.lower().replace("\u2019", "").replace("'", "").replace("-", " ").replace("_", " ").strip()
 
 def _sim(a, b):
     return SequenceMatcher(None, _norm(a), _norm(b)).ratio()
 
+_cloudinary_images_cache = {"items": [], "fetched_at": 0}
+_CLOUDINARY_CACHE_TTL = 300  # 5 minutes
+
+def _list_cloudinary_images():
+    """Return cached list of (stem, secure_url) from Cloudinary authchain/products/."""
+    if not (_cloudinary_configured and cloudinary is not None):
+        return []
+    now = time.time()
+    if _cloudinary_images_cache["items"] and (now - _cloudinary_images_cache["fetched_at"] < _CLOUDINARY_CACHE_TTL):
+        return _cloudinary_images_cache["items"]
+    items = []
+    try:
+        cursor = None
+        while True:
+            params = {
+                "type": "upload",
+                "prefix": "authchain/products/",
+                "max_results": 500,
+            }
+            if cursor:
+                params["next_cursor"] = cursor
+            res = cloudinary.api.resources(**params)
+            for r in res.get("resources", []):
+                public_id = r.get("public_id", "")
+                stem = public_id.rsplit("/", 1)[-1]
+                url = r.get("secure_url", "")
+                if stem and url:
+                    items.append((stem, url))
+            cursor = res.get("next_cursor")
+            if not cursor:
+                break
+        _cloudinary_images_cache["items"] = items
+        _cloudinary_images_cache["fetched_at"] = now
+    except Exception as e:
+        print(f"[cloudinary] failed to list product images: {e}")
+    return items
+
 def _find_image(name):
+    norm_overrides = {_norm(k): v for k, v in MANUAL_OVERRIDES.items()}
+
+    # 1. Prefer Cloudinary images when configured (works on local and Vercel)
+    cloud_items = _list_cloudinary_images()
+    if cloud_items:
+        best_url, best_score = None, 0
+        for stem, url in cloud_items:
+            override = norm_overrides.get(_norm(stem))
+            score = 1.0 if override == name else _sim(stem, name)
+            if score > best_score:
+                best_score, best_url = score, url
+        if best_url and best_score >= 0.6:
+            return best_url
+
+    # 2. Fallback to local IMG_DIR
     img_dir = IMG_DIR
     exts = (".jpg", ".jpeg", ".png", ".gif", ".webp")
     if not os.path.exists(img_dir):
@@ -265,7 +318,7 @@ def _find_image(name):
     best_file, best_score = None, 0
     for f in files:
         stem     = os.path.splitext(f)[0]
-        override = MANUAL_OVERRIDES.get(stem)
+        override = MANUAL_OVERRIDES.get(stem) or norm_overrides.get(_norm(stem))
         score    = 1.0 if override == name else _sim(stem, name)
         if score > best_score:
             best_score, best_file = score, f
