@@ -16,7 +16,7 @@
       <div class="ac-card" style="margin-bottom:24px;border:1px solid var(--border);border-radius:12px;background:var(--surface);">
         <div style="display:flex;gap:20px;align-items:center;">
           {% if product.image and product.image != 'default.png' %}
-          <img src="{{ url_for('static', filename='product_images/' + product.image) }}"
+          <img src="{{ product.image | img_url }}"
                style="width:100px;height:100px;object-fit:contain;background:var(--surface2);border-radius:8px;" alt="Product"/>
           {% else %}
           <div style="width:100px;height:100px;background:var(--surface2);border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:2.5rem;">📦</div>

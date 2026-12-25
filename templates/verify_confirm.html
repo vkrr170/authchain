@@ -71,7 +71,7 @@
       <div style="display:flex;gap:20px;flex-wrap:wrap;align-items:center;">
         <div style="flex-shrink:0;">
           {% if product.image and product.image != 'default.png' %}
-          <img src="{{ url_for('static', filename='product_images/' + product.image) }}"
+          <img src="{{ product.image | img_url }}"
                style="width:110px;height:110px;object-fit:contain;background:var(--surface2);border-radius:12px;border:1px solid var(--border);" alt="Product"/>
           {% else %}
           <div style="width:110px;height:110px;background:var(--surface2);border-radius:12px;border:1px solid var(--border);display:flex;align-items:center;justify-content:center;font-size:2.8rem;">📦</div>

@@ -29,7 +29,7 @@
 <div class="row g-4 mb-4">
   <div class="col-lg-3">
     {% if sample.image %}
-    <img src="{{ url_for('static', filename='product_images/' + sample.image) }}"
+    <img src="{{ sample.image | img_url }}"
          style="width:100%;aspect-ratio:1;object-fit:contain;background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:12px;" />
     {% else %}
     <div style="width:100%;aspect-ratio:1;background:var(--surface);border:1px solid var(--border);border-radius:14px;display:flex;align-items:center;justify-content:center;font-size:4rem;">📦</div>

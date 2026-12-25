@@ -10,7 +10,7 @@
     <div class="ac-card mb-4">
       <div style="display:flex;align-items:center;gap:16px;flex-wrap:wrap;">
         {% if product.image %}
-        <img src="{{ url_for('static', filename='product_images/' + product.image) }}"
+        <img src="{{ product.image | img_url }}"
              style="width:72px;height:72px;object-fit:contain;background:var(--surface2);border-radius:10px;border:1px solid var(--border);"
              />
         {% else %}

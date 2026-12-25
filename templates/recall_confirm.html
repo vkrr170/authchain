@@ -22,7 +22,7 @@
       <div style="display:flex;gap:20px;align-items:flex-start;flex-wrap:wrap;">
         <div style="flex-shrink:0;">
           {% if product.image %}
-          <img src="{{ url_for('static', filename='product_images/' + product.image) }}"
+          <img src="{{ product.image | img_url }}"
                style="width:80px;height:80px;object-fit:contain;background:var(--surface2);border-radius:10px;border:1px solid var(--border);"
                 />
           {% else %}

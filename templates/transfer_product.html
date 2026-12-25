@@ -100,7 +100,7 @@
           <!-- Image -->
           <div style="flex-shrink:0;">
             {% if p.image %}
-            <img src="{{ url_for('static', filename='product_images/' + p.image) }}"
+            <img src="{{ p.image | img_url }}"
                  style="width:52px;height:52px;object-fit:contain;background:var(--surface);border-radius:8px;border:1px solid var(--border);"
                  />
             {% else %}
