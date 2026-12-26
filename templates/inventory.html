@@ -1,6 +1,6 @@
 {% extends 'base.html' %}
-{% block title %}Products{% endblock %}
-{% block page_title %}Products{% endblock %}
+{% block title %}{% if session.role == 'Customer' %}Scan History{% else %}Products{% endif %}{% endblock %}
+{% block page_title %}{% if session.role == 'Customer' %}Scan History{% else %}Products{% endif %}{% endblock %}
 
 {% block head %}
 <style>
@@ -80,11 +80,22 @@
   </div>
   {% else %}
   <div style="text-align:center;padding:60px;color:var(--text-dim);">
+    {% if session.role == 'Customer' %}
+    <i class="bi bi-qr-code-scan" style="font-size:3rem;display:block;margin-bottom:12px;"></i>
+    No products scanned yet.
+    <div style="margin-top: 16px;">
+      <a href="{{ url_for('scan') }}" class="btn-primary-ac">Scan / Verify</a>
+    </div>
+    {% elif session.role == 'Manufacturer' %}
     <i class="bi bi-box-seam" style="font-size:3rem;display:block;margin-bottom:12px;"></i>
     No products manufactured yet.
     <div style="margin-top: 16px;">
       <a href="{{ url_for('blueprints') }}" class="btn-primary-ac">Go to Blueprints</a>
     </div>
+    {% else %}
+    <i class="bi bi-box-seam" style="font-size:3rem;display:block;margin-bottom:12px;"></i>
+    No products in your inventory yet.
+    {% endif %}
   </div>
   {% endif %}
 </div>
